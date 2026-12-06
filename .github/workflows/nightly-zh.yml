@@ -299,20 +299,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: "[14] 生成发布说明（覆盖率 + 上游 SHA）"
+      - name: "[14] 生成发布说明（上游 SHA ）"
         if: github.event_name == 'schedule' || github.event.inputs.make_release == 'true'
         shell: pwsh
         env:
           VERSION: ${{ steps.ver.outputs.version }}
           UPSTREAM_SHA: ${{ steps.ver.outputs.upstream_sha }}
         run: |
-          $coverage = ''
-          if (Test-Path 'coverage.txt') {
-            $line = Get-Content 'coverage.txt' -Encoding utf8 | Where-Object { $_ -match '界面文本' } | Select-Object -First 1
-            if ($line) { $coverage = ($line.Trim() -replace '^界面文本\s*[:：]\s*', '') }
-          }
-          $covLine = if ($coverage) { '- 界面文本：`' + $coverage + '`' } else { '- 界面文本：`未获取到`' }
-
           if ($env:UPSTREAM_SHA) {
             $shortSha = $env:UPSTREAM_SHA.Substring(0, [Math]::Min(12, $env:UPSTREAM_SHA.Length))
           } else {
@@ -322,13 +315,12 @@ jobs:
           $md = @(
             ('- 上游源码：`optiscaler/OptiScaler@' + $shortSha + '`'),
             ('- 版本：`' + $env:VERSION + '` / 构建日期：`' + (Get-Date -Format 'yyyy-MM-dd') + '`'),
-            $covLine,
+            '- 改动日志可在官方 OptiScaler-nightly 发布页查看：[OptiScaler-nightly/releases](https://github.com/optiscaler/OptiScaler-nightly/releases)',
             '',
             '> **注意：界面直接调用系统字体的微软雅黑或宋体，系统需至少存在其中一个才能显示中文**',
             '',
             '- 安装：解压后把全部文件放进游戏目录，运行 `setup_windows.bat`',
             '- 卸载：运行安装脚本生成的 `卸载_OptiScaler.bat`；包结构与官方包一致，可与官方包互换',
-            '- 官方 OptiScaler-nightly 发布页：https://github.com/optiscaler/OptiScaler-nightly/releases',
             '',
             '**说明：个人汉化分支构建，<ins>未做代码签名</ins>，首次运行可能弹出 SmartScreen 提示（Windows 的「未知发布者」警告）**'
           ) -join "`n"
@@ -337,7 +329,7 @@ jobs:
                                         [System.Text.UTF8Encoding]::new($false))
           Write-Output '发布说明已生成'
 
-      - name: "[15] 发布 GitHub Release（预发布，不覆盖正式版）"
+      - name: "[15] 发布 GitHub Release"
         if: github.event_name == 'schedule' || github.event.inputs.make_release == 'true'
         uses: softprops/action-gh-release@v3
         with:
@@ -345,35 +337,26 @@ jobs:
           name: OptiScaler-zh_CN-${{ steps.ver.outputs.date }}
           body_path: release_notes.md
           files: ${{ github.workspace }}/${{ steps.ver.outputs.filename }}.7z
-          prerelease: true
+          prerelease: false
           draft: false
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: "[16] 清理旧版本（合计上限 11，只删预发行）"
+      - name: "[16] 清理 Release 旧版本（保留最近 10 个）"
         if: github.event_name == 'schedule' || github.event.inputs.make_release == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $keep = 11
-          $rels = gh release list --repo $env:GITHUB_REPOSITORY --limit 300 --json tagName,createdAt,isPrerelease,isDraft |
+          $keep = 10
+          $rels = gh release list --repo $env:GITHUB_REPOSITORY --limit 300 --json tagName,createdAt,isDraft |
               ConvertFrom-Json
           $rels = @($rels | Where-Object { $_.tagName -like 'nightly-zh-*' -and -not $_.isDraft } |
               Sort-Object { [datetimeoffset] $_.createdAt } -Descending)
-          $promoted = @($rels | Where-Object { -not $_.isPrerelease })
-          $keepPre = $keep - $promoted.Count
-          Write-Output "nightly-zh 共 $($rels.Count) 个：预发行 $($rels.Count - $promoted.Count) / 转正 $($promoted.Count)"
-          if ($promoted.Count -gt 0) { Write-Output "保留转正版：$($promoted.tagName -join ', ')" }
-          if ($keepPre -le 0) {
-            Write-Output "::warning title=转正版已占满 $keep 个名额::预发行暂不保留，请手动删掉多余的转正版"
-            exit 0
-          }
-          $pre = @($rels | Where-Object { $_.isPrerelease })
-          $extra = @($pre | Select-Object -Skip $keepPre)
-          if ($extra.Count -eq 0) { Write-Output "预发行 $($pre.Count) 个，未超过 $keepPre 个名额，无需清理"; exit 0 }
+          $extra = @($rels | Select-Object -Skip $keep)
+          if ($extra.Count -eq 0) { Write-Output "共 $($rels.Count) 个，未超过 $keep 个，无需清理"; exit 0 }
           foreach ($r in $extra) {
             gh release delete $r.tagName --repo $env:GITHUB_REPOSITORY --cleanup-tag --yes
-            Write-Output "已删除 $($r.tagName)（预发行）"
+            Write-Output "已删除 $($r.tagName)"
           }
           Write-Output "清理完成：删除 $($extra.Count) 个，剩余 $($rels.Count - $extra.Count) 个"
 
@@ -393,3 +376,4 @@ jobs:
             coverage.txt
           if-no-files-found: ignore
           retention-days: 7
+          
