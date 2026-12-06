@@ -1,14 +1,14 @@
-# OptiScaler 汉化版 nightly
+# OptiScaler 汉化版
 
 [OptiScaler](https://github.com/optiscaler/OptiScaler) 的中文构建：每天跟随上游 master 自动注入译文并编译
 
 上游更新频繁，新增功能尚未汉化属正常，新文本先显示英文
 
-推荐搭配多倍帧生成插件：<https://github.com/dashdogy/MFG-Unlocker>
+有多倍帧生成需求可使用插件：[dashdogy/MFG-Unlocker](https://github.com/dashdogy/MFG-Unlocker) 改后缀为 `.asi` 并放入 `OptiScaler/plugins` 文件夹（没有就手动创建）
 
 ## 下载与安装
 
-- 仓库 [Releases](../../releases) 页下载 `OptiScaler_zh-CN_*.7z`（上游有变化时每日构建，保留最近 11 个）
+- 仓库 [Releases](../../releases) 页下载 `OptiScaler_zh-CN_*.7z`（每日定时上游有变化才构建，保留最近 10 个）
 - 解压后把全部文件放进游戏目录，运行 `setup_windows.bat`；卸载运行生成的 `卸载_OptiScaler.bat`
 
 > **注意：界面直接调用系统字体的微软雅黑或宋体，系统需至少存在其中一个才能显示中文**
