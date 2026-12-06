@@ -4,7 +4,7 @@
 
 上游更新频繁，新增功能尚未汉化属正常，新文本先显示英文
 
-有多倍帧生成需求可使用插件：[dashdogy/MFG-Unlocker](https://github.com/dashdogy/MFG-Unlocker) 改后缀为 `.asi` 并放入 `OptiScaler/plugins` 文件夹（没有就手动创建）
+有多倍帧生成需求可使用插件：[MFG-Unlocker](https://github.com/dashdogy/MFG-Unlocker) 改后缀为 `.asi` 创建并放入 `OptiScaler/plugins` 文件夹
 
 ## 下载与安装
 
