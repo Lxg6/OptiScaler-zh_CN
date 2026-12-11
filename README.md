@@ -1,8 +1,8 @@
-# OptiScaler 汉化版
+# 关于 OptiScaler
 
-[OptiScaler](https://github.com/optiscaler/OptiScaler) 的中文构建：每天跟随上游 master 自动注入译文并编译
+[OptiScaler](https://github.com/optiscaler/OptiScaler) 可跨 GPU 桥接超分辨率/帧生成功能，它支持 DLSS2+/XeSS/FSR2+ 输入，可替换原生超分器，并能在不支持帧生成（FG）的游戏中启用 FSR-FG/XeFG，还提供丰富的自定义选项
 
-上游更新频繁，新增功能尚未汉化属正常，新文本先显示英文
+本仓库的 [OptiScaler](https://github.com/optiscaler/OptiScaler) 是中文构建：每天跟随上游 master 自动注入译文并编译，上游更新频繁，新增功能尚未汉化属正常，新文本先显示英文
 
 有多倍帧生成需求可使用插件：[MFG-Unlocker](https://github.com/dashdogy/MFG-Unlocker) 改后缀为 `.asi` 创建并放入 `OptiScaler/plugins` 文件夹
 
