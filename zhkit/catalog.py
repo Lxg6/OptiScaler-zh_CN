@@ -12,7 +12,7 @@ LOG_TOKEN = re.compile(
     r"\{[0-9A-Za-z_]*:?X?\}|"
     r"\berror\b|\bfailed\b|\bresult:|\bcaptured\b|\bcount\b|"
     r"%[0-9\.]*[dflus]|"
-    r"LOG_|::|Handle|SwapChain|swapchain|pSwap|vk[A-Z]|ImGui_Impl|"
+    r"LOG_|::|Handle|SwapChain|swapchain|pSwap|(?-i:\bvk[A-Z])|ImGui_Impl|"
     r"PWSTR|HWND|CommandQueue|CommandList|allocator|Fence|Semaphore|Descriptor|"
     r"Backbuffer|_vulkanObjects|\{ADEC",
     re.IGNORECASE,

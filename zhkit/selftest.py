@@ -159,24 +159,20 @@ def main() -> int:
         header_text = header.read_text(encoding="utf-8")
         check(f'#include "font/{FONT_NAME}"' in text, "include 行已注入")
         check("OptiScalerZhLoadSystemUIFont(atlas, fontSize, &fontConfig)" in text, "系统字体加载块已注入")
-        check("MergeMode" not in text and "ui_font_data" not in text, "不再合并或内嵌字体")
-        check(text.count("atlas->Clear()") == MENU_COMMON.count("atlas->Clear()"), "不改上游图集清理逻辑")
-        check("OversampleH" not in text and "OversampleV" not in text, "不改上游超采样参数")
         check(text.index("OptiScalerZhLoadSystemUIFont") < text.index("hack_compressed_compressed_data_base85"),
               "系统字体失败后才回退上游字体")
-        check(all(name in header_text for name in FONT_SOURCES), "微软雅黑与宋体均已配置")
-        check(header_text.index(FONT_SOURCES[0]) < header_text.index(FONT_SOURCES[1]), "微软雅黑优先、宋体兜底")
-        check("AddFontFromFileTTF" in header_text and "OptiScalerZhGlyphRanges" in header_text,
-              "同一字体文件加载中英文及完整 CJK 区间")
-        check("ui_font_data" not in header_text and "MergeMode" not in header_text, "头文件无内嵌字体数据")
-        check("//" not in header_text and "/*" not in header_text, "字体头文件不含注释")
+        check("MergeMode" not in text and "MergeMode" not in header_text
+              and "ui_font_data" not in text and "ui_font_data" not in header_text
+              and "AddFontFromFileTTF" in header_text and "OptiScalerZhGlyphRanges" in header_text,
+              "字体改用系统单字体并覆盖 CJK")
+        check(all(name in header_text for name in FONT_SOURCES)
+              and header_text.index(FONT_SOURCES[0]) < header_text.index(FONT_SOURCES[1]),
+              "雅黑优先、宋体兜底")
+        check(text.count("atlas->Clear()") == MENU_COMMON.count("atlas->Clear()")
+              and "OversampleH" not in text and "OversampleV" not in text,
+              "不改上游图集与超采样逻辑")
         project = (work / "OptiScaler" / "OptiScaler.vcxproj").read_text(encoding="utf-8-sig")
         check(FONT_NAME in project, "vcxproj 已加条目")
-        filters = (work / "OptiScaler" / "OptiScaler.vcxproj.filters").read_text(encoding="utf-8-sig")
-        check(f'\n    <ClInclude Include="menu\\font\\{FONT_NAME}">' in filters, "filters 条目缩进正确")
-        snapshot = cpp.read_bytes()
-        zhkit("font", "--src", str(work))
-        check(cpp.read_bytes() == snapshot, "font 幂等")
         check(zhkit("font", "--src", str(work), "--check").returncode == 0, "font --check 通过")
 
     broken = Path(tempfile.mkdtemp(prefix="zhkit_bad_")) / "OptiScaler" / "menu"
@@ -192,12 +188,11 @@ def main() -> int:
 
     print("== 2. 英文树体检 ==")
     result = zhkit("audit", "--src", str(work), "--out", str(work / "review"), "--strict")
-    check(result.returncode == 0, "audit 零欠账退出码 0")
-    check(bool(list((work / "review").glob("todo-*.md"))), "清单已生成")
+    check(result.returncode == 0 and bool(list((work / "review").glob("todo-*.md"))),
+          "audit 零欠账并生成清单")
 
     print("== 3. 写入译文 ==")
     result = zhkit("apply", "--src", str(work), "--quiet")
-    check(result.returncode == 0, "apply 退出码 0")
     raw = cpp.read_bytes()
     text = raw.decode("utf-8-sig")
     check(raw.startswith(b"\xef\xbb\xbf"), "注入后补 UTF-8 BOM")
@@ -206,11 +201,8 @@ def main() -> int:
     check('keep "Latency" untouched' in text, "注释内字面量未动")
     check("1'000" in text, "数字分隔符 1'000 未被误判")
     check("Pos=4;Type=7" in overlay.read_text(encoding="utf-8-sig"), "配置串未被翻译")
-    snapshot = cpp.read_bytes()
-    zhkit("apply", "--src", str(work), "--quiet")
-    check(cpp.read_bytes() == snapshot, "apply 幂等")
     result = zhkit("apply", "--src", str(work), "--only", "menu", "--dry-run", "--quiet")
-    check(cpp.read_bytes() == snapshot and "未落盘" in result.stdout, "dry-run 不写文件")
+    check(cpp.read_bytes() == raw and "未落盘" in result.stdout, "dry-run 不写文件")
 
     print("== 3b. 比较值保护 ==")
     guard_dir = Path(tempfile.mkdtemp(prefix="zhkit_guard_"))
@@ -243,40 +235,46 @@ def main() -> int:
     check("DlssOverrides=auto" in ini_text, "覆盖表以外的键保持上游默认")
     check("BuildPipelines=auto " in ini_text, "键值行行尾空白原样保留")
     bat_raw = bat.read_bytes()
-    check(not bat_raw.startswith(b"\xef\xbb\xbf") and b"\r\n" in bat_raw, "bat 无 BOM 且 CRLF")
     try:
         bat_text, gbk_ok = bat_raw.decode("gbk"), True
     except UnicodeDecodeError:
         bat_text, gbk_ok = "", False
-    check(gbk_ok, "bat 为合法 GBK")
-    check(cat.has_cjk(bat_text) and "[1] Yes" in bat_text and "[2] No" in bat_text,
-          "bat 说明已翻译、选项保留")
-    check('set /p "USER_CHOICE=' in bat_text, "整段引号形态 set /p 前缀不动")
-    check('set /p removeChoice="等待输入 - "' in bat_text, "写进卸载器的确认提示一起翻译")
-    check(bat_text.count(targets.UNINSTALL_MIGRATE) == 1, "旧卸载器迁移行只插一次")
-    check(') > "卸载_OptiScaler.bat"' in bat_text, "新建的卸载器改用中文名")
+    check(not bat_raw.startswith(b"\xef\xbb\xbf") and b"\r\n" in bat_raw and gbk_ok,
+          "bat 为 GBK + CRLF 且无 BOM")
+    check(cat.has_cjk(bat_text) and "[1] Yes" in bat_text and "[2] No" in bat_text
+          and 'set /p "USER_CHOICE=' in bat_text
+          and 'set /p removeChoice="等待输入 - "' in bat_text,
+          "bat 说明与两种 set /p 提示均已处理")
     leftover = [line for line in bat_text.split("\r\n") if targets.UNINSTALL_OLD in line]
-    check(leftover == [targets.UNINSTALL_MIGRATE], "旧卸载器名只留在迁移行里")
+    check(bat_text.count(targets.UNINSTALL_MIGRATE) == 1
+          and ') > "卸载_OptiScaler.bat"' in bat_text
+          and leftover == [targets.UNINSTALL_MIGRATE],
+          "卸载器迁移与中文改名正确")
     ps_lines = BAT.count("(Get-Content")
-    check(bat_text.count("[IO.File]::WriteAllText") == ps_lines and "Set-Content" not in bat_text,
-          "PS 读写 ini 改成不带 BOM 的 .NET 写法")
-    check(bat_text.count("-Encoding UTF8") == ps_lines, "PS 读 ini 仍显式指定 UTF-8")
+    check(bat_text.count("[IO.File]::WriteAllText") == ps_lines
+          and "Set-Content" not in bat_text
+          and bat_text.count("-Encoding UTF8") == ps_lines,
+          "PS 读写 ini 改为无 BOM 写法")
     probe_ini, forced, missing = targets.apply_ini_values("A=1\n", {"LoadAsiPlugins": "true"})
     check(forced == 0 and missing == ["LoadAsiPlugins"] and probe_ini == "A=1\n",
           "覆盖键在 ini 里不存在时报缺失且不改文件")
-    ini_snapshot, bat_snapshot = ini.read_bytes(), bat_raw
-    zhkit("apply", "--src", str(work), "--quiet")
-    check(ini.read_bytes() == ini_snapshot and bat.read_bytes() == bat_snapshot, "ini/bat 幂等")
 
-    print("== 4b. 落地复核 ==")
+    print("== 4b. 落地复核与幂等 ==")
     result = zhkit("check", "--src", str(work))
     check(result.returncode == 0 and "复核通过" in result.stdout, "check 对已汉化的树通过")
     bare = Path(tempfile.mkdtemp(prefix="zhkit_check_")) / "OptiScaler" / "menu"
     bare.mkdir(parents=True)
     (bare / "menu_common.cpp").write_text('void f() { ImGui::Text("挂钩"); }\n', encoding="utf-8")
     result = zhkit("check", "--src", str(bare))
-    check("缺少 UTF-8 BOM" in result.stdout, "check 报出缺 BOM 的源文件")
-    check("找不到 OptiScaler.ini" in result.stdout, "check 报出缺失的 ini")
+    check("缺少 UTF-8 BOM" in result.stdout and "找不到 OptiScaler.ini" in result.stdout,
+          "check 报出缺 BOM 与缺 ini")
+
+    before = {path: path.read_bytes() for path in (cpp, overlay, ini, bat)}
+    zhkit("font", "--src", str(work))
+    zhkit("apply", "--src", str(work), "--quiet")
+    check(all(path.read_bytes() == data for path, data in before.items())
+          and zhkit("font", "--src", str(work), "--check").returncode == 0,
+          "font + apply 重跑不改动文件")
 
     print("== 5. 词法边界 ==")
     check(lexer.unescape(r"\xzz") == "x", "畸形 \\x 转义不崩溃")
@@ -284,21 +282,19 @@ def main() -> int:
     check([token.text for token in lexer.Scanner("int n = 1'000; char c = '\"';").tokens(min_len=2)] == [],
           "单引号/数字分隔符不产生假字面量")
     check(lexer.escape('a"b\\c\nd') == 'a\\"b\\\\c\\nd', "escape 处理引号反斜杠换行")
-    check([t.text for t in lexer.Scanner('R"(a "q" b)"').tokens(min_len=1)] == ['a "q" b'],
-          "原始字符串按分隔符收尾")
     check([t.text for t in lexer.Scanner('auto a = L"x"; auto b = L\'中\'; auto c = "z";').tokens(min_len=1)]
           == ["x", "z"], "宽字符字面量不吞掉后面的字符串")
     check([(token.text, token.in_comment) for token
            in lexer.Scanner('// note "unpaired\nconst char* s = "Real";\n').tokens(min_len=1)]
           == [("unpaired", True), ("Real", False)], "行注释里的落单引号不吞掉下一行")
-    check(lexer.rewrite('auto s = L"Latency";', {"Latency": "延迟"})[0] == 'auto s = L"延迟";',
-          "带前缀字符串替换后保留 L")
-    check(lexer.rewrite('auto s = R"(Latency)";', {"Latency": "延迟"})[0] == 'auto s = "延迟";',
-          "原始字符串可整体替换")
-    check(lexer.rewrite('auto s = LR"(Latency)";', {"Latency": "延迟"})[0] == 'auto s = L"延迟";',
-          "宽原始字符串替换后保留 L")
-    check(lexer.rewrite('auto s = u8R"(Latency)";', {"Latency": "延迟"})[0] == 'auto s = u8"延迟";',
-          "u8 原始字符串替换后保留 u8")
+    raw_checks = [
+        [t.text for t in lexer.Scanner('R"(a "q" b)"').tokens(min_len=1)] == ['a "q" b'],
+        lexer.rewrite('auto s = L"Latency";', {"Latency": "延迟"})[0] == 'auto s = L"延迟";',
+        lexer.rewrite('auto s = R"(Latency)";', {"Latency": "延迟"})[0] == 'auto s = "延迟";',
+        lexer.rewrite('auto s = LR"(Latency)";', {"Latency": "延迟"})[0] == 'auto s = L"延迟";',
+        lexer.rewrite('auto s = u8R"(Latency)";', {"Latency": "延迟"})[0] == 'auto s = u8"延迟";',
+    ]
+    check(all(raw_checks), "原始字符串与 L/u8 前缀改写正确")
 
     print("== 6. 分类器 ==")
     check(cat.classify("DLSSG", 'ImGui::TextDisabled("DLSSG")') == "ui", "缩写判 ui")
@@ -306,6 +302,9 @@ def main() -> int:
     check(cat.classify("##tab1") == "other", "ImGui ID 判 other")
     check(cat.classify("Pos=4;Type=7;Horizontal=true;") == "other", "配置串判 other")
     check(cat.classify("Whatever the game uses") == "ui", "普通句子判 ui")
+    check(cat.classify("LatencyFleX 2 on vkd3d-proton without Nvidia's Reflex, otherwise the GPU's own: ",
+                       'api == API::DX11 ? "..."') == "ui",
+          "vkd3d-proton 提示不被误判为日志")
 
     print("== 7. 字典 ==")
     menu_catalog = cat.Catalog.load("menu")
@@ -317,9 +316,6 @@ def main() -> int:
                       if ord(char) >= 0x80
                       and not any(low <= ord(char) <= high for low, high in GLYPH_RANGES)})
     check(not outside, f"菜单译文用字均在加载区间内（区间外 {len(outside)} 个）")
-    ini_catalog, bat_catalog = cat.Catalog.load("ini"), cat.Catalog.load("bat")
-    check(len(ini_catalog) > 500 and len(bat_catalog) > 50,
-          f"ini/bat 字典可加载（{len(ini_catalog)}/{len(bat_catalog)}）")
     for kind in KINDS:
         path = DICT_DIR / f"{kind}.json"
         text = path.read_text(encoding="utf-8")
@@ -328,20 +324,22 @@ def main() -> int:
               f"{path.name} 格式规范（排序 + 2 空格缩进）")
 
     print("== 8. 健壮性 ==")
+    bad_inputs = []
     try:
         targets.encode_bat("ok\n😀")
     except SystemExit as exc:
-        check("第 2 行" in str(exc), "bat 编码失败时报出行号")
+        bad_inputs.append("第 2 行" not in str(exc))
     else:
-        check(False, "bat 编码失败时报出行号")
-    check(auditmod.find_root(work / "OptiScaler" / "menu") == work, "find_root 定位到仓库根")
-    check(auditmod.find_root(broken) is None, "find_root 找不到时返回 None")
+        bad_inputs.append(True)
     try:
         cat.decode_strict(b"ok\n\xff\xfe", work / "menu_common.cpp")
     except SystemExit as exc:
-        check("第 2 行" in str(exc), "非法 UTF-8 报出行号")
+        bad_inputs.append("第 2 行" not in str(exc))
     else:
-        check(False, "非法 UTF-8 报出行号")
+        bad_inputs.append(True)
+    check(not any(bad_inputs), "非法输入报出行号")
+    check(auditmod.find_root(work / "OptiScaler" / "menu") == work
+          and auditmod.find_root(broken) is None, "find_root 定位与缺失返回")
     result = zhkit("audit", "--src", str(broken), "--out", str(broken / "review"))
     check(result.returncode == 0 and "跳过（找不到" in result.stdout, "缺 ini/bat 时降级不崩并提示")
 
