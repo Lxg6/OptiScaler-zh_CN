@@ -218,6 +218,16 @@ def main() -> int:
           "只出现在比较里的字面量整条跳过")
 
     (guard_menu / "guard.cpp").write_text(
+        '#include <string_view>\n'
+        "bool s(std::string_view value)\n"
+        "{\n"
+        '    return value == std::string_view("Hooks");\n'
+        "}\n", encoding="utf-8")
+    zhkit("apply", "--src", str(guard_dir), "--only", "menu", "--quiet")
+    check('== std::string_view("Hooks")' in (guard_menu / "guard.cpp").read_text(encoding="utf-8-sig"),
+          "std::string_view(...) 比较里的字面量整条跳过")
+
+    (guard_menu / "guard.cpp").write_text(
         'void h(const char* value)\n'
         "{\n"
         '    if (value == "Hooks") { }\n'

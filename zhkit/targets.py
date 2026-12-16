@@ -35,7 +35,9 @@ PS_INI_WRITE = re.compile(
     r"\(Get-Content '([^']+)'\)\s*-replace\s*'([^']*)'\s*,\s*'([^']*)'\s*\|\s*Set-Content '\1'")
 COMPARE_BEFORE = re.compile(
     r"(?:==|!=)\s*$|"
-    r"(?:\.find|\.rfind|\.compare|strcmp|strncmp|_stricmp|stricmp|strstr)\s*\(\s*$|"
+    r"(?:==|!=)\s*(?:std::)?w?string(?:_view)?\s*\(\s*$|"
+    r"(?:\.find|\.rfind|\.compare|\.starts_with|\.ends_with|\.contains|"
+    r"strcmp|strncmp|_stricmp|stricmp|strstr)\s*\(\s*$|"
     r"case\s+$")
 COMPARE_AFTER = re.compile(r"^\s*(?:==|!=)")
 
